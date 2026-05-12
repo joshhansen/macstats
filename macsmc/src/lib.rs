@@ -4,7 +4,7 @@
 //! ```
 //! # use macsmc::*;
 //! # fn main() -> Result<()> {
-//! let mut smc = Smc::connect()?;
+//! let smc = Smc::connect()?;
 //! let cpu_temp = smc.cpu_temperature()?;
 //! assert!(*cpu_temp.proximity > 0.0);
 //! // will disconnect
@@ -557,16 +557,16 @@ pub struct DbgKeyInfo {
 }
 
 /// The SMC client.
-/// All methods take self as a mutable reference, even though
-/// it is _technically_ not required.
-/// This is to make sure, that a single connection can only be used
-/// by one reference at a time.
+///
+/// By virtue of containing a raw pointer, `Smc` cannot be sent or
+/// shared across threads. It must be used by a single thread only.
+/// In other words, `Smc : !Send` and `Smc : !Sync`.
 ///
 /// # Examples
 /// ```
 /// # use macsmc::*;
 /// # fn main() -> Result<()> {
-/// let mut smc = Smc::connect()?;
+/// let smc = Smc::connect()?;
 /// let cpu_temp = smc.cpu_temperature()?;
 /// assert!(*cpu_temp.proximity > 0.0);
 /// // will disconnect
@@ -596,15 +596,15 @@ impl Smc {
     ///
     /// # Errors
     /// [`Error::DataError`] If there was something wrong while getting the data
-    pub fn fans(&mut self) -> Result<FanIter> {
+    pub fn fans(&self) -> Result<FanIter> {
         FanIter::new(self)
     }
 
-    fn number_of_fans(&mut self) -> Result<u8> {
+    fn number_of_fans(&self) -> Result<u8> {
         Ok(self.inner.read_value(GetNumberOfFans)?)
     }
 
-    fn fan_speed(&mut self, fan: u8) -> Result<FanSpeed> {
+    fn fan_speed(&self, fan: u8) -> Result<FanSpeed> {
         let actual = self.inner.read_value(GetActualFanSpeed(fan))?;
         let min = self.inner.read_value(GetMinFanSpeed(fan))?;
         let max = self.inner.read_value(GetMaxFanSpeed(fan))?;
@@ -625,7 +625,7 @@ impl Smc {
     ///
     /// # Errors
     /// [`Error::DataError`] If there was something wrong while getting the data
-    pub fn battery_info(&mut self) -> Result<BatteryInfo> {
+    pub fn battery_info(&self) -> Result<BatteryInfo> {
         let BatteryStatus {
             charging,
             ac_present,
@@ -646,7 +646,7 @@ impl Smc {
         })
     }
 
-    fn number_of_batteries(&mut self) -> Result<u8> {
+    fn number_of_batteries(&self) -> Result<u8> {
         Ok(self.inner.read_value(GetNumberOfBatteries)?)
     }
 
@@ -654,11 +654,11 @@ impl Smc {
     ///
     /// # Errors
     /// [`Error::DataError`] If there was something wrong while getting the data
-    pub fn battery_details(&mut self) -> Result<BatteryIter> {
+    pub fn battery_details(&self) -> Result<BatteryIter> {
         Ok(BatteryIter::new(self)?)
     }
 
-    fn battery_detail(&mut self, battery: u8) -> Result<BatteryDetail> {
+    fn battery_detail(&self, battery: u8) -> Result<BatteryDetail> {
         let cycles = self.inner.read_value(GetBatteryCycleCount(battery))?;
         let current_capacity = self.inner.read_value(GetBatteryCurrentCapacity(battery))?;
         let full_capacity = self.inner.read_value(GetBatteryFullCapacity(battery))?;
@@ -676,7 +676,7 @@ impl Smc {
     }
 
     #[cfg(target_os = "macos")]
-    fn number_of_cpus(&mut self) -> Result<u8> {
+    fn number_of_cpus(&self) -> Result<u8> {
         Ok(cffi::num_cpus().min(255) as u8)
     }
 
@@ -684,7 +684,7 @@ impl Smc {
     ///
     /// # Errors
     /// [`Error::DataError`] If there was something wrong while getting the data
-    pub fn cpu_temperature(&mut self) -> Result<CpuTemperatures> {
+    pub fn cpu_temperature(&self) -> Result<CpuTemperatures> {
         let proximity = self.inner.read_value(CpuProximityTemperature)?;
         let die = self.inner.read_value(CpuDieTemperature)?;
         let graphics = self.inner.read_value(CpuGfxTemperature)?;
@@ -702,11 +702,11 @@ impl Smc {
     /// # Errors
     /// [`Error::DataError`] If there was something wrong while getting the data
     #[cfg(any(doc, target_os = "macos"))]
-    pub fn cpu_core_temps(&mut self) -> Result<CpuIter> {
+    pub fn cpu_core_temps(&self) -> Result<CpuIter> {
         Ok(CpuIter::new(self)?)
     }
 
-    fn cpu_core_temperature(&mut self, core: u8) -> Result<Celsius> {
+    fn cpu_core_temperature(&self, core: u8) -> Result<Celsius> {
         Ok(self.inner.read_value(CpuCoreTemperature(core + 1))?)
     }
 
@@ -714,7 +714,7 @@ impl Smc {
     ///
     /// # Errors
     /// [`Error::DataError`] If there was something wrong while getting the data
-    pub fn gpu_temperature(&mut self) -> Result<GpuTemperatures> {
+    pub fn gpu_temperature(&self) -> Result<GpuTemperatures> {
         let proximity = self.inner.read_value(GpuProximityTemperature)?;
         let die = self.inner.read_value(GpuDieTemperature)?;
         Ok(GpuTemperatures { proximity, die })
@@ -724,7 +724,7 @@ impl Smc {
     ///
     /// # Errors
     /// [`Error::DataError`] If there was something wrong while getting the data
-    pub fn other_temperatures(&mut self) -> Result<OtherTemperatures> {
+    pub fn other_temperatures(&self) -> Result<OtherTemperatures> {
         let memory_bank_proximity = self.inner.read_value(GetMemoryBankProximityTemperature)?;
         let mainboard_proximity = self.inner.read_value(GetMainboardProximityTemperature)?;
         let platform_controller_hub_die = self.inner.read_value(GetPCHDieTemperature)?;
@@ -757,7 +757,7 @@ impl Smc {
     ///
     /// # Errors
     /// [`Error::DataError`] If there was something wrong while getting the data
-    pub fn cpu_power(&mut self) -> Result<CpuPower> {
+    pub fn cpu_power(&self) -> Result<CpuPower> {
         let core = self.inner.read_value(CpuCorePower)?;
         let dram = self.inner.read_value(CpuDramPower)?;
         let gfx = self.inner.read_value(CpuGfxPower)?;
@@ -776,7 +776,7 @@ impl Smc {
     ///
     /// # Errors
     /// [`Error::DataError`] If there was something wrong while getting the data
-    pub fn gpu_power(&mut self) -> Result<Watt> {
+    pub fn gpu_power(&self) -> Result<Watt> {
         Ok(self.inner.read_value(GpuRailPower)?)
     }
 
@@ -784,7 +784,7 @@ impl Smc {
     ///
     /// # Errors
     /// [`Error::DataError`] If there was something wrong while getting the data
-    pub fn power_dc_in(&mut self) -> Result<Watt> {
+    pub fn power_dc_in(&self) -> Result<Watt> {
         Ok(self.inner.read_value(DcInPower)?)
     }
 
@@ -792,7 +792,7 @@ impl Smc {
     ///
     /// # Errors
     /// [`Error::DataError`] If there was something wrong while getting the data
-    pub fn power_system_total(&mut self) -> Result<Watt> {
+    pub fn power_system_total(&self) -> Result<Watt> {
         Ok(self.inner.read_value(SystemTotalPower)?)
     }
 
@@ -800,7 +800,7 @@ impl Smc {
     ///
     /// # Errors
     /// [`Error::DataError`] If there was something wrong while getting the data
-    pub fn number_of_keys(&mut self) -> Result<u32> {
+    pub fn number_of_keys(&self) -> Result<u32> {
         Ok(self.inner.read_value(NumberOfKeys)?)
     }
 
@@ -808,7 +808,7 @@ impl Smc {
     ///
     /// # Errors
     /// [`Error::DataError`] If there was something wrong while getting the data
-    pub fn all_keys(&mut self) -> Result<KeysIter> {
+    pub fn all_keys(&self) -> Result<KeysIter> {
         KeysIter::new(self)
     }
 
@@ -816,11 +816,11 @@ impl Smc {
     ///
     /// # Errors
     /// [`Error::DataError`] If there was something wrong while getting the data
-    pub fn all_data(&mut self) -> Result<DataIter> {
+    pub fn all_data(&self) -> Result<DataIter> {
         DataIter::new(self)
     }
 
-    fn key_info_by_index(&mut self, index: u32) -> Result<DbgKeyInfo> {
+    fn key_info_by_index(&self, index: u32) -> Result<DbgKeyInfo> {
         let info = self.inner.key_info_by_index(index)?;
         let key = info.key.to_be_bytes();
         let key = std::str::from_utf8(&key).map_err(|_| InternalError::DataError {
@@ -830,7 +830,7 @@ impl Smc {
         self.key_info(key)
     }
 
-    fn key_data_by_index(&mut self, index: u32) -> Result<Dbg> {
+    fn key_data_by_index(&self, index: u32) -> Result<Dbg> {
         let info = self.inner.key_info_by_index(index)?;
         let key = info.key.to_be_bytes();
         let key = std::str::from_utf8(&key).map_err(|_| InternalError::DataError {
@@ -840,7 +840,7 @@ impl Smc {
         Ok(self.check(key))
     }
 
-    fn key_info(&mut self, name: &str) -> Result<DbgKeyInfo> {
+    fn key_info(&self, name: &str) -> Result<DbgKeyInfo> {
         let info = self.inner.key_info(Check(name))?;
         let key = info.key.to_be_bytes();
         let tpe = info.data_type.to_be_bytes();
@@ -852,7 +852,7 @@ impl Smc {
         })
     }
 
-    fn check(&mut self, name: &str) -> Dbg {
+    fn check(&self, name: &str) -> Dbg {
         let value = self.inner.opt_read_value(Check(name));
         Dbg {
             key: name.to_string(),
@@ -869,13 +869,13 @@ macro_rules! iter_impl {
         /// and will not query all intermediate keys.
         #[derive(Debug)]
         pub struct $struct<'a> {
-            smc: &'a mut $crate::Smc,
+            smc: &'a $crate::Smc,
             next: $range,
             max: $range,
         }
 
         impl<'a> $struct<'a> {
-            fn new(smc: &'a mut $crate::Smc) -> $crate::Result<Self> {
+            fn new(smc: &'a $crate::Smc) -> $crate::Result<Self> {
                 let max = $range::from(smc.$max()?);
                 Ok(Self { smc, next: 0, max })
             }
@@ -1570,7 +1570,7 @@ mod cffi {
             Ok(Self { conn })
         }
 
-        pub(super) fn read_value<R>(&mut self, op: R) -> InternalResult<R::Out>
+        pub(super) fn read_value<R>(&self, op: R) -> InternalResult<R::Out>
         where
             R: ReadAction,
             R::Out: Default,
@@ -1579,7 +1579,7 @@ mod cffi {
         }
 
         pub(super) fn opt_read_value<R: ReadAction>(
-            &mut self,
+            &self,
             op: R,
         ) -> InternalResult<Option<R::Out>> {
             let result = self.try_read_value(op);
@@ -1590,7 +1590,7 @@ mod cffi {
             }
         }
 
-        fn try_read_value<R: ReadAction>(&mut self, op: R) -> InternalResult<R::Out> {
+        fn try_read_value<R: ReadAction>(&self, op: R) -> InternalResult<R::Out> {
             let key = *op.key();
             let result = unsafe { _smc_read_key(self.conn, key) };
             let result = result.map_err(|e| match e {
@@ -1606,7 +1606,7 @@ mod cffi {
             })
         }
 
-        pub(super) fn key_info<O: ReadAction>(&mut self, op: O) -> InternalResult<KeyInfo> {
+        pub(super) fn key_info<O: ReadAction>(&self, op: O) -> InternalResult<KeyInfo> {
             let key = *op.key();
             let result = unsafe { _smc_key_info(self.conn, key) };
             result.map_err(|e| match e {
@@ -1618,7 +1618,7 @@ mod cffi {
             })
         }
 
-        pub(super) fn key_info_by_index(&mut self, index: u32) -> InternalResult<KeyInfo> {
+        pub(super) fn key_info_by_index(&self, index: u32) -> InternalResult<KeyInfo> {
             let result = unsafe { _smc_key_index_info(self.conn, index) };
             result.map_err(|e| match e {
                 InternalError::_UnknownKey => InternalError::DataError {
